@@ -6,6 +6,8 @@ Frontend estatico + backend API para crear carpetas y subir archivos.
 
 - `index.html`: interfaz web.
 - `backend/`: API Node.js (Express).
+- `functions/`: API para Cloudflare Pages Functions.
+- `_routes.json`: enruta solo `/api/*` a Functions.
 - `backend/src/storage/localStorage.js`: guarda archivos en disco local.
 - `backend/src/storage/s3Storage.js`: guarda archivos en S3 compatible (AWS S3, Cloudflare R2, etc).
 
@@ -69,3 +71,43 @@ Configura en `backend/.env`:
 - `S3_SECRET_ACCESS_KEY`
 - `S3_PREFIX` (opcional)
 - `S3_FORCE_PATH_STYLE` (`true`/`false`)
+
+## Cloudflare Pages Functions + R2 (opcion 2)
+
+Con esta opcion no se usa `backend/` en produccion. La API corre en `functions/`.
+
+### Endpoints (Functions)
+
+- `GET /api/health`
+- `GET /api/tree`
+- `POST /api/folders` (JSON: `parentPath`, `name`)
+- `POST /api/upload` (`multipart/form-data`: `folderPath`, `files[]`)
+
+### Estructura de Functions
+
+- `functions/api/health.js`
+- `functions/api/tree.js`
+- `functions/api/folders.js`
+- `functions/api/upload.js`
+- `functions/_lib/path.js`
+- `functions/_lib/r2Storage.js`
+- `functions/_lib/errors.js`
+- `functions/_lib/env.js`
+- `functions/_lib/mime.js`
+
+### Configuracion en Cloudflare Pages
+
+1. Crea un proyecto Pages conectado a este repo.
+2. Build command: vacio.
+3. Build output directory: `.`.
+4. En `Settings > Bindings`, agrega un bucket R2 con:
+   - Binding name: `BUCKET`
+   - Bucket: tu bucket de R2
+5. En `Settings > Variables and secrets`, agrega:
+   - `MAX_FILE_SIZE=26214400`
+   - `MAX_FILES_PER_UPLOAD=20`
+6. Despliega.
+
+### Nota de Node para Wrangler local
+
+`wrangler@4` requiere Node 20 o superior. Si tienes Node 18, la API seguira funcionando en Cloudflare Pages (deploy por Git), pero no podras ejecutar `wrangler` localmente hasta actualizar Node.

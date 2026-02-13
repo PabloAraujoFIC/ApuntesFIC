@@ -1,3 +1,5 @@
+node_modules
+.wrangler
 backend/node_modules
 backend/.env
 backend/data
