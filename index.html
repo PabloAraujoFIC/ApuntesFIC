@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gestor Basico de Carpetas</title>
+    <style>
+      :root {
+        --bg: #f4f4f8;
+        --panel: #ffffff;
+        --line: #d9dce3;
+        --text: #1f2430;
+        --muted: #5d6473;
+        --accent: #1768ac;
+        --accent-soft: #e5f1fb;
+        --error: #a73a3a;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        color: var(--text);
+        background: linear-gradient(160deg, #f6f8fc 0%, #edf1f7 100%);
+      }
+
+      .layout {
+        width: min(980px, 92%);
+        margin: 28px auto;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }
+
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+        box-shadow: 0 8px 22px rgba(20, 32, 60, 0.05);
+      }
+
+      .panel h1,
+      .panel h2 {
+        margin: 0 0 10px;
+        line-height: 1.25;
+      }
+
+      .panel h1 {
+        font-size: 1.35rem;
+      }
+
+      .panel h2 {
+        font-size: 1.05rem;
+      }
+
+      .note {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.94rem;
+      }
+
+      form {
+        margin-top: 14px;
+        display: grid;
+        gap: 8px;
+      }
+
+      label {
+        font-size: 0.9rem;
+        color: var(--muted);
+      }
+
+      input,
+      select,
+      button {
+        font: inherit;
+      }
+
+      input[type="text"],
+      input[type="file"],
+      select {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 9px 10px;
+        background: #fff;
+      }
+
+      button {
+        border: 0;
+        border-radius: 8px;
+        padding: 9px 11px;
+        background: var(--accent);
+        color: #fff;
+        cursor: pointer;
+        width: fit-content;
+      }
+
+      button:hover {
+        filter: brightness(0.93);
+      }
+
+      .status {
+        margin-top: 12px;
+        min-height: 22px;
+        font-size: 0.92rem;
+      }
+
+      .status.ok {
+        color: var(--accent);
+      }
+
+      .status.error {
+        color: var(--error);
+      }
+
+      .path {
+        margin-top: 10px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--accent-soft);
+        color: #0b3f6c;
+        font-size: 0.9rem;
+      }
+
+      .tree {
+        margin-top: 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px;
+        min-height: 280px;
+        background: #fafbfd;
+        overflow: auto;
+      }
+
+      .tree ul {
+        margin: 6px 0 0 16px;
+        padding: 0;
+      }
+
+      .tree li {
+        list-style: none;
+        margin: 4px 0;
+      }
+
+      .folder-button {
+        border: 1px solid transparent;
+        border-radius: 6px;
+        padding: 4px 7px;
+        width: auto;
+        background: transparent;
+        color: var(--text);
+        font-size: 0.92rem;
+      }
+
+      .folder-button:hover {
+        background: #eef2f8;
+        filter: none;
+      }
+
+      .folder-button.selected {
+        border-color: #aacff0;
+        background: var(--accent-soft);
+        color: #0d416f;
+      }
+
+      .file-item {
+        font-size: 0.9rem;
+        color: #2c3340;
+        padding-left: 8px;
+      }
+
+      .empty {
+        color: var(--muted);
+        font-size: 0.85rem;
+        margin-left: 8px;
+      }
+
+      @media (max-width: 860px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="layout">
+      <section class="panel">
+        <h1>Gestor basico de carpetas y archivos</h1>
+        <p class="note">
+          Conectado a backend. Si la API esta en otro dominio, define
+          <code>window.APP_API_BASE</code> antes de este script.
+        </p>
+
+        <form id="folder-form">
+          <h2>Crear carpeta</h2>
+          <label for="folder-name">Nombre de la carpeta</label>
+          <input
+            id="folder-name"
+            name="folder-name"
+            type="text"
+            placeholder="Ej: Proyectos"
+            autocomplete="off"
+            required
+          />
+          <button type="submit">Crear carpeta</button>
+        </form>
+
+        <form id="upload-form">
+          <h2>Subir archivos</h2>
+          <label for="file-input">Selecciona uno o varios archivos</label>
+          <input id="file-input" type="file" multiple />
+          <button type="submit">Subir a carpeta seleccionada</button>
+        </form>
+
+        <div id="status" class="status" aria-live="polite"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Estructura</h2>
+        <label for="folder-select">Carpeta destino</label>
+        <select id="folder-select"></select>
+
+        <div id="path" class="path"></div>
+        <div id="tree" class="tree" role="tree"></div>
+      </section>
+    </main>
+
+    <script>
+      const API_BASE = String(window.APP_API_BASE || "").trim().replace(/\/+$/, "");
+      const folderForm = document.getElementById("folder-form");
+      const uploadForm = document.getElementById("upload-form");
+      const folderNameInput = document.getElementById("folder-name");
+      const fileInput = document.getElementById("file-input");
+      const folderSelect = document.getElementById("folder-select");
+      const treeContainer = document.getElementById("tree");
+      const pathElement = document.getElementById("path");
+      const statusElement = document.getElementById("status");
+      const primaryButtons = document.querySelectorAll("form button");
+
+      let treeData = null;
+      let selectedFolderPath = "";
+      let isBusy = false;
+
+      function buildApiUrl(path) {
+        return API_BASE ? `${API_BASE}${path}` : path;
+      }
+
+      async function apiRequest(path, options = {}) {
+        const response = await fetch(buildApiUrl(path), options);
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          const message = payload.error || `Error HTTP ${response.status}`;
+          throw new Error(message);
+        }
+
+        return payload;
+      }
+
+      function setStatus(type, text) {
+        statusElement.className = "status " + type;
+        statusElement.textContent = text;
+      }
+
+      function setBusy(value) {
+        isBusy = value;
+        folderNameInput.disabled = value;
+        fileInput.disabled = value;
+        folderSelect.disabled = value;
+        for (const button of primaryButtons) {
+          button.disabled = value;
+        }
+      }
+
+      function formatBytes(bytes) {
+        if (bytes < 1024) return bytes + " B";
+        const units = ["KB", "MB", "GB"];
+        let size = bytes / 1024;
+        let index = 0;
+        while (size >= 1024 && index < units.length - 1) {
+          size /= 1024;
+          index += 1;
+        }
+        return `${size.toFixed(1)} ${units[index]}`;
+      }
+
+      function collectFolders(folderNode, depth = 0, result = []) {
+        result.push({
+          path: folderNode.path,
+          label: `${"\u00A0\u00A0".repeat(depth)}${folderNode.name}`,
+        });
+
+        for (const child of folderNode.children || []) {
+          if (child.type === "folder") {
+            collectFolders(child, depth + 1, result);
+          }
+        }
+        return result;
+      }
+
+      function findFolderByPath(folderNode, targetPath) {
+        if (folderNode.path === targetPath) return folderNode;
+
+        for (const child of folderNode.children || []) {
+          if (child.type !== "folder") continue;
+          const found = findFolderByPath(child, targetPath);
+          if (found) return found;
+        }
+
+        return null;
+      }
+
+      function getFolderTrail(folderNode, targetPath, trail = []) {
+        const nextTrail = [...trail, folderNode.name];
+        if (folderNode.path === targetPath) return nextTrail;
+
+        for (const child of folderNode.children || []) {
+          if (child.type !== "folder") continue;
+          const found = getFolderTrail(child, targetPath, nextTrail);
+          if (found) return found;
+        }
+
+        return null;
+      }
+
+      function renderFolderSelect() {
+        folderSelect.innerHTML = "";
+        if (!treeData) return;
+
+        const folders = collectFolders(treeData);
+        const selectedExists = folders.some((item) => item.path === selectedFolderPath);
+        if (!selectedExists) {
+          selectedFolderPath = treeData.path || "";
+        }
+
+        for (const folder of folders) {
+          const option = document.createElement("option");
+          option.value = folder.path;
+          option.textContent = folder.label;
+          option.selected = folder.path === selectedFolderPath;
+          folderSelect.appendChild(option);
+        }
+      }
+
+      function renderNode(node) {
+        const li = document.createElement("li");
+
+        if (node.type === "folder") {
+          const folderButton = document.createElement("button");
+          folderButton.type = "button";
+          folderButton.className = "folder-button";
+          folderButton.textContent = `[DIR] ${node.name}`;
+
+          if (node.path === selectedFolderPath) {
+            folderButton.classList.add("selected");
+          }
+
+          folderButton.addEventListener("click", () => {
+            selectedFolderPath = node.path;
+            render();
+          });
+
+          li.appendChild(folderButton);
+
+          const children = node.children || [];
+          if (children.length === 0) {
+            const emptyText = document.createElement("div");
+            emptyText.className = "empty";
+            emptyText.textContent = "(vacio)";
+            li.appendChild(emptyText);
+            return li;
+          }
+
+          const nestedList = document.createElement("ul");
+          for (const child of children) {
+            nestedList.appendChild(renderNode(child));
+          }
+          li.appendChild(nestedList);
+          return li;
+        }
+
+        li.className = "file-item";
+        li.textContent = `${node.name} (${formatBytes(node.size || 0)})`;
+        return li;
+      }
+
+      function renderTree() {
+        treeContainer.innerHTML = "";
+        if (!treeData) {
+          const emptyText = document.createElement("div");
+          emptyText.className = "empty";
+          emptyText.textContent = "Sin conexion con el backend.";
+          treeContainer.appendChild(emptyText);
+          return;
+        }
+
+        const rootList = document.createElement("ul");
+        rootList.appendChild(renderNode(treeData));
+        treeContainer.appendChild(rootList);
+      }
+
+      function renderPath() {
+        if (!treeData) {
+          pathElement.textContent = "Ruta actual: -";
+          return;
+        }
+
+        const trail = getFolderTrail(treeData, selectedFolderPath) || [treeData.name];
+        pathElement.textContent = `Ruta actual: ${trail.join(" / ")}`;
+      }
+
+      function render() {
+        renderFolderSelect();
+        renderTree();
+        renderPath();
+      }
+
+      async function loadTree() {
+        const data = await apiRequest("/api/tree");
+        treeData = data.tree;
+        if (!findFolderByPath(treeData, selectedFolderPath)) {
+          selectedFolderPath = treeData.path || "";
+        }
+      }
+
+      folderSelect.addEventListener("change", (event) => {
+        selectedFolderPath = event.target.value;
+        render();
+      });
+
+      folderForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (isBusy) return;
+
+        const name = folderNameInput.value.trim();
+        if (!name) {
+          setStatus("error", "Escribe un nombre de carpeta valido.");
+          return;
+        }
+
+        setBusy(true);
+        try {
+          const response = await apiRequest("/api/folders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              parentPath: selectedFolderPath,
+              name,
+            }),
+          });
+
+          treeData = response.tree;
+          selectedFolderPath = response.folder?.path || selectedFolderPath;
+          folderNameInput.value = "";
+          setStatus("ok", `Carpeta "${name}" creada.`);
+          render();
+        } catch (error) {
+          setStatus("error", error.message);
+        } finally {
+          setBusy(false);
+        }
+      });
+
+      uploadForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (isBusy) return;
+
+        const files = Array.from(fileInput.files || []);
+        if (files.length === 0) {
+          setStatus("error", "Selecciona al menos un archivo.");
+          return;
+        }
+
+        const formData = new FormData();
+        formData.append("folderPath", selectedFolderPath);
+        for (const file of files) {
+          formData.append("files", file);
+        }
+
+        setBusy(true);
+        try {
+          const response = await apiRequest("/api/upload", {
+            method: "POST",
+            body: formData,
+          });
+
+          treeData = response.tree;
+          fileInput.value = "";
+          setStatus("ok", `${files.length} archivo(s) subido(s).`);
+          render();
+        } catch (error) {
+          setStatus("error", error.message);
+        } finally {
+          setBusy(false);
+        }
+      });
+
+      async function init() {
+        setBusy(true);
+        try {
+          await loadTree();
+          setStatus("ok", "Backend conectado.");
+        } catch (error) {
+          setStatus("error", `No se pudo cargar el backend: ${error.message}`);
+        } finally {
+          setBusy(false);
+          render();
+        }
+      }
+
+      init();
+    </script>
+  </body>
+</html>
